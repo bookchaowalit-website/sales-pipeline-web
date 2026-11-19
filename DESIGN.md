@@ -1,16 +1,17 @@
 # Sales Pipeline — Deal Desk
 
-## Visual world
+## Look
 
-A paper deal desk where a live opportunity is a thread, not a card. The ledger is the source of truth, the red mark is the next move, and the right-hand brief preserves context.
+Since 2026-11-19 the desk uses the shared **App shell** (`app/app-shell.css`, `components/app-shell.tsx`,
+see `APP-SHELL.md`): Geist, the `--as-*` light/dark tokens, a sidebar of stage lists with counts (a row of
+pills on phones), one list of deals, and the selected deal's brief under the list. Desk-only pieces
+(`.dd-*`) live in `app/globals.css` and use the shell tokens only.
 
-## System
-
-- Palette: paper `#f0ebe1`, sheet `#fbf8ef`, ink `#171a1c`, red `#a84637`, orange `#cb7a37`, blue `#4f7480`.
-- Type: Georgia for deal names and briefs; Courier New for stage, value, and workflow labels.
-- Composition: stage cut → ruled deal ledger → selected deal brief.
-- Signature interaction: selecting a row updates the brief; “move to next stage” advances the same record while keeping its blocker visible.
-- Responsive rule: the ledger becomes a two-column reading list and the brief follows below.
+- Composition: stage lists → deal list (company, contact, value, age, stage pill) → selected deal brief
+  (stage progress, next action, blocker, two note forms, Move to next stage) → honest note → Reset sample.
+- Selecting a deal scrolls its brief into view and moves focus to its title.
+- Reset sample data is a plain red text button at the bottom, undoable for 6 seconds (App shell rule: no confirm dialogs).
+- Floor: text ≥ 12px, controls ≥ 44px, 4.5:1 text contrast in light and dark, forced-colors marks for the chosen deal/stage.
 
 ## Integrity
 

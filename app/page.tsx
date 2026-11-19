@@ -1,35 +1,211 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { countByStage, MAX_NOTE, moveDeal, nextStage, parseDeals, pipelineTotal, SEED as seed, STAGES as stages, updateNotes, type Stage } from "../lib/deals";
-import { useStoredState } from "../lib/use-stored-state";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { AppFoot, AppTop, ListButton, Pill, type Tone } from "@/components/app-shell";
+import { countByStage, MAX_NOTE, moveDeal, nextStage, parseDeals, pipelineTotal, SEED as seed, STAGES as stages, updateNotes, type Deal, type Stage } from "@/lib/deals";
+import { useStoredState } from "@/lib/use-stored-state";
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "THB", maximumFractionDigits: 0 });
+
+/** Stage pill tints: the pill always carries the stage name, so colour is never the only signal. */
+export const STAGE_TONE: Record<Stage, Tone> = { Listen: "grey", Shape: "amber", Propose: "amber", Close: "green" };
+
+type Filter = "All" | Stage;
 
 export default function Home() {
   const [deals, setDeals] = useStoredState("sales-pipeline-deals-v1", seed, parseDeals);
   const [noteDraft, setNoteDraft] = useState("");
   const [blockerDraft, setBlockerDraft] = useState("");
-  const [notice, setNotice] = useState("");
+  const [announcement, setAnnouncement] = useState("");
   const [selectedId, setSelectedId] = useState("d-01");
-  const [stage, setStage] = useState<"All" | Stage>("All");
+  const [stage, setStage] = useState<Filter>("All");
+  // The register as it was before Reset sample, kept for a few seconds so Undo can put it back.
+  const [beforeReset, setBeforeReset] = useState<Deal[] | null>(null);
+  const briefRef = useRef<HTMLElement>(null);
+  const briefTitleRef = useRef<HTMLHeadingElement>(null);
+  const undoRef = useRef<HTMLButtonElement>(null);
+  const toastRef = useRef<HTMLDivElement>(null);
+  const resetRef = useRef<HTMLButtonElement>(null);
+  const [toastFocused, setToastFocused] = useState(false);
+
   const selected = deals.find((deal) => deal.id === selectedId) ?? deals[0];
   const visible = useMemo(() => deals.filter((deal) => stage === "All" || deal.stage === stage), [deals, stage]);
-  const total = pipelineTotal(deals);
   const counts = countByStage(deals);
   const upcoming = selected ? nextStage(selected.stage) : null;
-  const move = (direction: 1 | -1) => { if (!selected) return; setDeals((current) => moveDeal(current, selected.id, direction)); setNotice(""); };
-  const recordNext = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!selected || !noteDraft.trim()) return; setDeals((current) => updateNotes(current, selected.id, { next: noteDraft })); setNoteDraft(""); setNotice(`Next action recorded for ${selected.company}.`); };
-  const recordBlocker = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!selected || !blockerDraft.trim()) return; setDeals((current) => updateNotes(current, selected.id, { blocker: blockerDraft })); setBlockerDraft(""); setNotice(`Blocker updated for ${selected.company}.`); };
-  const reset = () => { setDeals(seed); setNotice("Sample register restored."); };
+  const visibleTotal = pipelineTotal(visible);
+
+  // The Undo toast closes 6 s after Reset sample, but never while it holds focus.
+  useEffect(() => {
+    if (!beforeReset || toastFocused) return;
+    const timer = window.setTimeout(() => setBeforeReset(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [beforeReset, toastFocused]);
+  // While the toast shows, reserve its height so no focused control hides behind it (App shell rule).
+  const toastShown = beforeReset !== null;
+  useLayoutEffect(() => {
+    const toast = toastRef.current;
+    if (!toastShown || !toast) return;
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--as-toast-space", `${toast.offsetHeight + 32}px`);
+    return () => { rootStyle.removeProperty("--as-toast-space"); };
+  }, [toastShown]);
+
+  function select(deal: Deal) {
+    setSelectedId(deal.id);
+    setNoteDraft("");
+    setBlockerDraft("");
+    // On a phone the brief sits under the list: bring it into view and move focus to its title.
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    briefRef.current?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    briefTitleRef.current?.focus({ preventScroll: true });
+  }
+  const move = (direction: 1 | -1) => {
+    if (!selected) return;
+    const target = direction === 1 ? upcoming : stages[stages.indexOf(selected.stage) - 1];
+    setDeals((current) => moveDeal(current, selected.id, direction));
+    setAnnouncement(`${selected.company} moved to ${target}.`);
+  };
+  const recordNext = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selected || !noteDraft.trim()) return;
+    setDeals((current) => updateNotes(current, selected.id, { next: noteDraft }));
+    setNoteDraft("");
+    setAnnouncement(`Next action recorded for ${selected.company}.`);
+  };
+  const recordBlocker = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selected || !blockerDraft.trim()) return;
+    setDeals((current) => updateNotes(current, selected.id, { blocker: blockerDraft }));
+    setBlockerDraft("");
+    setAnnouncement(`Blocker updated for ${selected.company}.`);
+  };
+  function reset(viaKeyboard: boolean) {
+    setBeforeReset(deals);
+    setDeals(seed);
+    setAnnouncement("Sample register restored. Undo is available for a few seconds.");
+    if (viaKeyboard) window.setTimeout(() => undoRef.current?.focus(), 0);
+  }
+  function undoReset() {
+    if (!beforeReset) return;
+    setDeals(beforeReset);
+    setBeforeReset(null);
+    setToastFocused(false);
+    setAnnouncement("Your notes and stages are back.");
+    resetRef.current?.focus();
+  }
+
+  const title = stage === "All" ? "All deals" : stage;
+  const lists: { value: Filter; tone?: Tone }[] = [{ value: "All" }, ...stages.map((item) => ({ value: item, tone: STAGE_TONE[item] }))];
 
   return (
-    <main className="deal-page"><div className="deal-shell">
-      <header className="deal-topbar"><div className="deal-brand"><span className="deal-mark">DD</span><span>DEAL / DESK</span></div><span>LOCAL OPPORTUNITY REGISTER</span><button type="button" className="deal-date deal-reset" onClick={reset}>RESET SAMPLE</button></header>
-      <section className="deal-hero"><div><p className="deal-kicker">keep the next move visible</p><h1>Don&apos;t lose<br /><em>the thread.</em></h1><p className="deal-deck">A small desk for the part between a good conversation and a clear next action. Read the deal, find the friction, move one step.</p></div><div className="deal-tally"><span>PIPELINE VALUE</span><strong>{currency.format(total)}</strong><small>{deals.length} sample opportunities<br />saved in this browser</small></div></section>
-      <section className="deal-controls"><span className="control-label">VIEW THE PIPE</span><div className="stage-tabs" role="group" aria-label="Filter by stage"><button type="button" aria-pressed={stage === "All"} className={stage === "All" ? "is-active" : ""} onClick={() => setStage("All")}>All <b>{deals.length}</b></button>{stages.map((item) => <button type="button" aria-pressed={stage === item} className={stage === item ? "is-active" : ""} key={item} onClick={() => setStage(item)}>{item} <b>{counts[item]}</b></button>)}</div></section>
-      <section className="deal-workspace" aria-label="Sales pipeline workspace"><div className="deal-ledger"><div className="ledger-head"><span>DEAL</span><span>STAGE</span><span>VALUE</span><span>AGE</span></div>{visible.map((deal) => <button type="button" aria-pressed={selected?.id === deal.id} className={`deal-row ${selected?.id === deal.id ? "is-active" : ""}`} key={deal.id} onClick={() => { setSelectedId(deal.id); setNoteDraft(""); setNotice(""); }}><span className="deal-name"><strong>{deal.company}</strong><small>{deal.contact}</small></span><span className="deal-stage"><i className={`dot dot-${deal.stage.toLowerCase()}`} />{deal.stage}</span><span className="deal-value">{currency.format(deal.value)}</span><span className="deal-age">{deal.age}</span></button>)}{visible.length === 0 ? <p className="deal-empty">No deal is in this cut of the pipe.</p> : null}</div>{selected ? <aside className="deal-brief" aria-live="polite"><div className="brief-head"><span>SELECTED / {selected.id}</span><strong>{selected.stage}</strong></div><h2>{selected.company}</h2><p className="brief-contact">{selected.contact} · {currency.format(selected.value)} expected value</p><div className="stage-line">{stages.map((item) => <span key={item} className={stages.indexOf(item) <= stages.indexOf(selected.stage) ? "is-done" : ""}>{item}</span>)}</div><dl className="brief-facts"><div><dt>NEXT ACTION</dt><dd>{selected.next}</dd></div><div><dt>BLOCKER</dt><dd>{selected.blocker}</dd></div></dl><form className="next-form" onSubmit={recordNext}><label htmlFor="next-action">Record the next action</label><div><input id="next-action" value={noteDraft} maxLength={MAX_NOTE} onChange={(event) => setNoteDraft(event.target.value)} placeholder={selected.next} /><button type="submit" disabled={!noteDraft.trim()}>Save</button></div></form><form className="next-form" onSubmit={recordBlocker}><label htmlFor="blocker-note">Update the blocker</label><div><input id="blocker-note" value={blockerDraft} maxLength={MAX_NOTE} onChange={(event) => setBlockerDraft(event.target.value)} placeholder={selected.blocker} /><button type="submit" disabled={!blockerDraft.trim()}>Save</button></div></form><button className="advance-button" type="button" onClick={() => move(1)} disabled={!upcoming}>{upcoming ? `Move to ${upcoming} →` : "At the close line"}</button>{selected.stage !== "Listen" ? <button className="retreat-button" type="button" onClick={() => move(-1)}>← Step back a stage</button> : null}<p className="brief-notice" role="status">{notice}</p><p className="brief-honesty">Sample deal data only. This desk does not send email, create a forecast, or connect to a CRM.</p></aside> : null}</section>
-      <footer className="deal-footer"><span>BOOKCHAOWALIT / SALES PIPELINE</span><span>DEMO REGISTER · NO SYNC / NO REVENUE CLAIM</span></footer>
-    </div></main>
+    <div className="as">
+      <a className="as-skip" href="#main">Skip to content</a>
+      <AppTop name="Deal Desk" tagline="Keep the next move visible" />
+
+      <div className="as-body">
+        <aside className="as-side" aria-label="Stages">
+          <h2>Stages</h2>
+          <ul className="as-lists">
+            {lists.map(({ value, tone }) => (
+              <ListButton key={value} label={value === "All" ? "All deals" : value} count={value === "All" ? deals.length : counts[value]} tone={tone} current={stage === value} onSelect={() => setStage(value)} />
+            ))}
+          </ul>
+        </aside>
+
+        <main id="main" className="as-main">
+          <div className="as-head">
+            <div>
+              <h1>{title}</h1>
+              <p aria-live="polite">{visible.length} {visible.length === 1 ? "deal" : "deals"} · {currency.format(visibleTotal)} sample pipeline value</p>
+            </div>
+          </div>
+
+          {visible.length ? (
+            <ul className="as-list" aria-label={title}>
+              {visible.map((deal) => (
+                <li className="as-row dd-row" key={deal.id}>
+                  <button type="button" className="dd-row-button" aria-pressed={selected?.id === deal.id} onClick={() => select(deal)}>
+                    <span className="dd-row-text">
+                      <strong>{deal.company}</strong>
+                      <span>{deal.contact} · {currency.format(deal.value)} · open {deal.age}</span>
+                    </span>
+                    <Pill tone={STAGE_TONE[deal.stage]}>{deal.stage}</Pill>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="as-list as-empty">
+              <strong>No deals at {title}</strong>
+              Move a deal forward from its brief, or pick All deals to see the whole register.
+              <div className="dd-empty-action"><button type="button" className="as-plain" onClick={() => setStage("All")}>Show all deals</button></div>
+            </div>
+          )}
+
+          {selected ? (
+            <section ref={briefRef} className="as-composer dd-brief" aria-labelledby="brief-title">
+              <div>
+                <p className="as-eyebrow">Selected deal</p>
+                <h2 id="brief-title" ref={briefTitleRef} tabIndex={-1}>{selected.company}</h2>
+                <p className="dd-brief-meta">{selected.contact} · {currency.format(selected.value)} expected value</p>
+              </div>
+              <ol className="dd-stages" aria-label="Stage progress">
+                {stages.map((item) => {
+                  const index = stages.indexOf(item);
+                  const at = stages.indexOf(selected.stage);
+                  const state = index < at ? "done" : index === at ? "current" : "todo";
+                  return <li key={item} data-state={state} aria-current={state === "current" ? "step" : undefined}>{item}{state === "done" ? <span className="as-sr"> (done)</span> : null}</li>;
+                })}
+              </ol>
+              <dl className="dd-facts">
+                <div><dt>Next action</dt><dd>{selected.next}</dd></div>
+                <div><dt>Blocker</dt><dd>{selected.blocker}</dd></div>
+              </dl>
+              <form className="dd-form" onSubmit={recordNext}>
+                <label className="as-field" htmlFor="next-action">Record the next action
+                  <input id="next-action" value={noteDraft} maxLength={MAX_NOTE} autoComplete="off" onChange={(event) => setNoteDraft(event.target.value)} placeholder={selected.next} />
+                </label>
+                <button type="submit" className="as-plain dd-save" disabled={!noteDraft.trim()}>Save next action</button>
+              </form>
+              <form className="dd-form" onSubmit={recordBlocker}>
+                <label className="as-field" htmlFor="blocker-note">Update the blocker
+                  <input id="blocker-note" value={blockerDraft} maxLength={MAX_NOTE} autoComplete="off" onChange={(event) => setBlockerDraft(event.target.value)} placeholder={selected.blocker} />
+                </label>
+                <button type="submit" className="as-plain dd-save" disabled={!blockerDraft.trim()}>Save blocker</button>
+              </form>
+              <div className="as-composer-foot">
+                {selected.stage !== "Listen" ? <button className="as-plain" type="button" onClick={() => move(-1)}>Step back a stage</button> : <span />}
+                <button className="as-button" type="button" onClick={() => move(1)} disabled={!upcoming}>{upcoming ? `Move to ${upcoming}` : "At the close line"}</button>
+              </div>
+            </section>
+          ) : null}
+
+          <p className="as-note">
+            Sample deal data, saved in this browser only. This desk does not send email, create a forecast, or connect to a CRM.
+          </p>
+          <div className="as-actions-row dd-reset-row">
+            <button ref={resetRef} type="button" className="as-plain as-danger" onClick={(event) => reset(event.detail === 0)}>Reset sample data</button>
+          </div>
+        </main>
+      </div>
+
+      <p className="as-sr" role="status" aria-live="polite">{announcement}</p>
+      {beforeReset ? (
+        <div
+          ref={toastRef}
+          className="as-toast"
+          role="group"
+          aria-label="Undo reset"
+          onFocus={() => setToastFocused(true)}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToastFocused(false); }}
+          onKeyDown={(event) => { if (event.key === "Escape") { setBeforeReset(null); setToastFocused(false); } }}
+        >
+          <span>Sample data restored</span>
+          <button ref={undoRef} type="button" className="as-plain" onClick={undoReset}>Undo</button>
+        </div>
+      ) : null}
+
+      <AppFoot source="https://github.com/bookchaowalit-website/sales-pipeline-web" />
+    </div>
   );
 }
