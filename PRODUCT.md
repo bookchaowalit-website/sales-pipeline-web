@@ -39,3 +39,8 @@ A solo seller who wants to see the next action and blocker per deal at a glance,
 ## Boundaries
 
 - Browser-only. No server routes besides robots and sitemap; nothing leaves the browser.
+
+## Known limits
+
+- In the deal brief's stage bar, the current stage differs from the stages already done only by text colour (about
+  2.8:1 between them in the dark theme); the row's stage pill names it, but a deal outside the current filter has no row.

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, type Tone } from "@/components/app-shell";
-import { countByStage, MAX_NOTE, moveDeal, nextStage, parseDeals, pipelineTotal, SEED as seed, STAGES as stages, updateNotes, type Deal, type Stage } from "@/lib/deals";
+import { cleanNote, countByStage, MAX_NOTE, moveDeal, nextStage, parseDeals, pipelineTotal, SEED as seed, STAGES as stages, updateNotes, type Deal, type Stage } from "@/lib/deals";
 import { useStoredState } from "@/lib/use-stored-state";
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "THB", maximumFractionDigits: 0 });
@@ -94,7 +94,7 @@ export default function Home() {
   };
   const recordNext = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selected || !noteDraft.trim()) return;
+    if (!selected || !cleanNote(noteDraft)) return;
     setDeals((current) => updateNotes(current, selected.id, { next: noteDraft }));
     closeUndo();
     setNoteDraft("");
@@ -102,7 +102,7 @@ export default function Home() {
   };
   const recordBlocker = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selected || !blockerDraft.trim()) return;
+    if (!selected || !cleanNote(blockerDraft)) return;
     setDeals((current) => updateNotes(current, selected.id, { blocker: blockerDraft }));
     closeUndo();
     setBlockerDraft("");
@@ -195,13 +195,13 @@ export default function Home() {
                 <label className="as-field" htmlFor="next-action">Record the next action
                   <input id="next-action" value={noteDraft} maxLength={MAX_NOTE} autoComplete="off" onChange={(event) => setNoteDraft(event.target.value)} placeholder={selected.next} />
                 </label>
-                <button type="submit" className="as-plain dd-save" disabled={!noteDraft.trim()}>Save next action</button>
+                <button type="submit" className="as-plain dd-save" disabled={!cleanNote(noteDraft)}>Save next action</button>
               </form>
               <form className="dd-form" onSubmit={recordBlocker}>
                 <label className="as-field" htmlFor="blocker-note">Update the blocker
                   <input id="blocker-note" value={blockerDraft} maxLength={MAX_NOTE} autoComplete="off" onChange={(event) => setBlockerDraft(event.target.value)} placeholder={selected.blocker} />
                 </label>
-                <button type="submit" className="as-plain dd-save" disabled={!blockerDraft.trim()}>Save blocker</button>
+                <button type="submit" className="as-plain dd-save" disabled={!cleanNote(blockerDraft)}>Save blocker</button>
               </form>
               <div className="as-composer-foot">
                 {selected.stage !== "Listen" ? <button className="as-plain" type="button" onClick={() => move(-1)}>Step back a stage</button> : <span />}

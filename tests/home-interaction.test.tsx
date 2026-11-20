@@ -122,6 +122,15 @@ describe("reset sample", () => {
     expect($(".as-toast")).toBeNull();
   });
 
+  it("a note that cleans to nothing (zero-width only) saves nothing and keeps Undo open", () => {
+    press(button("Reset sample data"));
+    type($<HTMLInputElement>("#next-action")!, "\u200b\u200b");
+    submit($<HTMLInputElement>("#next-action")!.form!);
+    type($<HTMLInputElement>("#blocker-note")!, "\u200b");
+    submit($<HTMLInputElement>("#blocker-note")!.form!);
+    expect($(".as-toast")).not.toBeNull();
+  });
+
   it("Escape on the toast returns focus to Reset", () => {
     press(button("Reset sample data"), 0);
     const toast = $(".as-toast")!;
