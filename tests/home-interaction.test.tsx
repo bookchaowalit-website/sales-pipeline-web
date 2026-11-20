@@ -131,6 +131,17 @@ describe("reset sample", () => {
     expect($(".as-toast")).not.toBeNull();
   });
 
+  it("saving the note that is already there keeps Undo open", () => {
+    press(button("Reset sample data"));
+    const current = $<HTMLInputElement>("#next-action")!.placeholder;
+    type($<HTMLInputElement>("#next-action")!, current);
+    submit($<HTMLInputElement>("#next-action")!.form!);
+    const blocker = $<HTMLInputElement>("#blocker-note")!.placeholder;
+    type($<HTMLInputElement>("#blocker-note")!, blocker);
+    submit($<HTMLInputElement>("#blocker-note")!.form!);
+    expect($(".as-toast")).not.toBeNull();
+  });
+
   it("Escape on the toast returns focus to Reset", () => {
     press(button("Reset sample data"), 0);
     const toast = $(".as-toast")!;

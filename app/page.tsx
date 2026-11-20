@@ -95,6 +95,8 @@ export default function Home() {
   const recordNext = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selected || !cleanNote(noteDraft)) return;
+    // Saving the text that is already there changes nothing, so it must not cost the Reset Undo.
+    if (cleanNote(noteDraft) === selected.next) { setNoteDraft(""); setAnnouncement(`Next action unchanged for ${selected.company}.`); return; }
     setDeals((current) => updateNotes(current, selected.id, { next: noteDraft }));
     closeUndo();
     setNoteDraft("");
@@ -103,6 +105,7 @@ export default function Home() {
   const recordBlocker = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selected || !cleanNote(blockerDraft)) return;
+    if (cleanNote(blockerDraft) === selected.blocker) { setBlockerDraft(""); setAnnouncement(`Blocker unchanged for ${selected.company}.`); return; }
     setDeals((current) => updateNotes(current, selected.id, { blocker: blockerDraft }));
     closeUndo();
     setBlockerDraft("");
