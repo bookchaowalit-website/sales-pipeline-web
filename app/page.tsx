@@ -27,6 +27,9 @@ export default function Home() {
   const toastRef = useRef<HTMLDivElement>(null);
   const resetRef = useRef<HTMLButtonElement>(null);
   const [toastFocused, setToastFocused] = useState(false);
+  // Focus that has to wait until React has rendered the new content (the next deal's title, the full list).
+  const focusAfterRender = useRef<"brief" | "list" | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const selected = deals.find((deal) => deal.id === selectedId) ?? deals[0];
   const visible = useMemo(() => deals.filter((deal) => stage === "All" || deal.stage === stage), [deals, stage]);
@@ -50,25 +53,50 @@ export default function Home() {
     return () => { rootStyle.removeProperty("--as-toast-space"); };
   }, [toastShown]);
 
-  function select(deal: Deal) {
-    setSelectedId(deal.id);
-    setNoteDraft("");
-    setBlockerDraft("");
+  // Runs after every commit; only acts when a handler asked for focus to move once the DOM is up to date.
+  useEffect(() => {
+    const target = focusAfterRender.current;
+    if (!target) return;
+    focusAfterRender.current = null;
+    if (target === "brief") focusBrief();
+    else listRef.current?.querySelector<HTMLButtonElement>(".dd-row-button")?.focus();
+  });
+
+  function focusBrief() {
     // On a phone the brief sits under the list: bring it into view and move focus to its title.
     const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     briefRef.current?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
     briefTitleRef.current?.focus({ preventScroll: true });
   }
+  function select(deal: Deal) {
+    // The same deal: the title already shows it, so focus now (React skips a render with no change).
+    if (deal.id === selected?.id) { focusBrief(); return; }
+    focusAfterRender.current = "brief";
+    setSelectedId(deal.id);
+    setNoteDraft("");
+    setBlockerDraft("");
+  }
+  function showAll() {
+    focusAfterRender.current = "list";
+    setStage("All");
+  }
+  // A save after Reset ends the Undo window, so Undo can never write the old register over new work.
+  function closeUndo() {
+    setBeforeReset(null);
+    setToastFocused(false);
+  }
   const move = (direction: 1 | -1) => {
     if (!selected) return;
     const target = direction === 1 ? upcoming : stages[stages.indexOf(selected.stage) - 1];
     setDeals((current) => moveDeal(current, selected.id, direction));
+    closeUndo();
     setAnnouncement(`${selected.company} moved to ${target}.`);
   };
   const recordNext = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selected || !noteDraft.trim()) return;
     setDeals((current) => updateNotes(current, selected.id, { next: noteDraft }));
+    closeUndo();
     setNoteDraft("");
     setAnnouncement(`Next action recorded for ${selected.company}.`);
   };
@@ -76,11 +104,13 @@ export default function Home() {
     event.preventDefault();
     if (!selected || !blockerDraft.trim()) return;
     setDeals((current) => updateNotes(current, selected.id, { blocker: blockerDraft }));
+    closeUndo();
     setBlockerDraft("");
     setAnnouncement(`Blocker updated for ${selected.company}.`);
   };
   function reset(viaKeyboard: boolean) {
-    setBeforeReset(deals);
+    // A second Reset while Undo is still open keeps the first snapshot: the user's own register.
+    setBeforeReset((snapshot) => snapshot ?? deals);
     setDeals(seed);
     setAnnouncement("Sample register restored. Undo is available for a few seconds.");
     if (viaKeyboard) window.setTimeout(() => undoRef.current?.focus(), 0);
@@ -121,7 +151,7 @@ export default function Home() {
           </div>
 
           {visible.length ? (
-            <ul className="as-list" aria-label={title}>
+            <ul ref={listRef} className="as-list" aria-label={title}>
               {visible.map((deal) => (
                 <li className="as-row dd-row" key={deal.id}>
                   <button type="button" className="dd-row-button" aria-pressed={selected?.id === deal.id} onClick={() => select(deal)}>
@@ -138,7 +168,7 @@ export default function Home() {
             <div className="as-list as-empty">
               <strong>No deals at {title}</strong>
               Move a deal forward from its brief, or pick All deals to see the whole register.
-              <div className="dd-empty-action"><button type="button" className="as-plain" onClick={() => setStage("All")}>Show all deals</button></div>
+              <div className="dd-empty-action"><button type="button" className="as-plain" onClick={showAll}>Show all deals</button></div>
             </div>
           )}
 
@@ -198,7 +228,7 @@ export default function Home() {
           aria-label="Undo reset"
           onFocus={() => setToastFocused(true)}
           onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToastFocused(false); }}
-          onKeyDown={(event) => { if (event.key === "Escape") { setBeforeReset(null); setToastFocused(false); } }}
+          onKeyDown={(event) => { if (event.key === "Escape") { closeUndo(); resetRef.current?.focus(); } }}
         >
           <span>Sample data restored</span>
           <button ref={undoRef} type="button" className="as-plain" onClick={undoReset}>Undo</button>

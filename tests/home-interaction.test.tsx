@@ -101,4 +101,62 @@ describe("reset sample", () => {
     act(() => { toast.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect($(".as-toast")).toBeNull();
   });
+
+  it("a second Reset while Undo is open keeps the first snapshot", () => {
+    type($<HTMLInputElement>("#next-action")!, "Keep me");
+    submit($<HTMLInputElement>("#next-action")!.form!);
+    press(button("Reset sample data"));
+    press(button("Reset sample data"));
+    press(button("Undo", $(".as-toast")!));
+    expect($(".dd-facts")!.textContent).toContain("Keep me");
+  });
+
+  it("a save after Reset closes Undo, so Undo cannot overwrite it", () => {
+    press(button("Reset sample data"));
+    type($<HTMLInputElement>("#next-action")!, "After reset");
+    submit($<HTMLInputElement>("#next-action")!.form!);
+    expect($(".as-toast")).toBeNull();
+    expect($(".dd-facts")!.textContent).toContain("After reset");
+    press(button("Reset sample data"));
+    press(button("Move to"));
+    expect($(".as-toast")).toBeNull();
+  });
+
+  it("Escape on the toast returns focus to Reset", () => {
+    press(button("Reset sample data"), 0);
+    const toast = $(".as-toast")!;
+    act(() => { toast.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.activeElement).toBe(button("Reset sample data"));
+  });
+});
+
+describe("focus after render", () => {
+  it("focuses the brief title only once it shows the new deal", () => {
+    const title = $("#brief-title")!;
+    const seen: string[] = [];
+    title.addEventListener("focus", () => seen.push(title.textContent ?? ""));
+    const target = [...host.querySelectorAll<HTMLButtonElement>(".dd-row-button")].find((b) => b.textContent?.includes("Common Ground"))!;
+    press(target);
+    expect(seen).toEqual(["Common Ground"]);
+  });
+
+  it("Show all deals moves focus to the first row of the list", () => {
+    press(button("Listen", $(".as-side")!));
+    press($(".dd-row-button")!);
+    press(button("Move to Shape"));
+    press(button("Show all deals"));
+    expect(document.activeElement).toBe($(".dd-row-button"));
+  });
+});
+
+describe("forced colors", () => {
+  it("keeps the focus ring separate from the selected border", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("app/globals.css", "utf8");
+    const block = css.slice(css.indexOf("@media (forced-colors: active)"));
+    expect(block).toMatch(/\.dd-row-button\[aria-pressed="true"\] \{ border: 2px solid Highlight/);
+    expect(block).toMatch(/\.dd-row-button:focus-visible \{ outline: 3px solid CanvasText/);
+    expect(block).toMatch(/\.as-lists button:focus-visible \{ outline: 3px solid CanvasText/);
+    expect(block).not.toMatch(/aria-pressed="true"\][^{]*\{ outline/);
+  });
 });
