@@ -20,12 +20,12 @@ flowchart TD
   NOTE --> PERSIST["useStoredState เขียน localStorage ทุกครั้งที่ state เปลี่ยน"]
   MOVE --> PERSIST
   PERSIST -->|storage เต็ม/ถูกบล็อก| MEMONLY["ทำงานต่อในหน่วยความจำ ไม่แจ้งผู้ใช้ [ต้องยืนยัน]"]
-  DESK --> RESET["Reset sample data: คืน SEED + toast Undo 6 วินาที"]
+  DESK --> RESET["Reset sample data: คืน SEED + toast Undo; นับ 6 วินาทีใหม่เมื่อโฟกัสออกจาก toast (ไม่ปิดขณะ toast มีโฟกัส), Escape ปิดได้"]
   RESET -->|Undo| BACK["คืนรายการก่อน reset"]
-  RESET -->|แก้ข้อมูลหรือหมดเวลา| LOST["หน้าต่าง Undo ปิด ข้อมูลเดิมหายถาวร"]
-  DESK -.-> SENTRY["error เท่านั้นส่ง Sentry เมื่อมี NEXT_PUBLIC_SENTRY_DSN, scrubEvent ตัดข้อมูลส่วนบุคคล"]
-  CI["push/PR เข้า main: CI กลาง + security scan"] --> DEPLOY["Vercel Git deploy ของ main [ต้องยืนยัน]"]
-  DEPLOY --> V
+  RESET -->|แก้ข้อมูล หมดเวลา หรือ Escape| LOST["หน้าต่าง Undo ปิด ข้อมูลเดิมหายถาวร"]
+  DESK -.-> SENTRY["error เท่านั้นส่ง Sentry เมื่อมี NEXT_PUBLIC_SENTRY_DSN, scrubEvent ลบ request/user/breadcrumbs/extra, ตัด query/fragment ในข้อความ error และ URL (ข้อมูลอื่นในข้อความ error ยังส่งได้)"]
+  CI["push/PR เข้า main: CI กลาง + security scan (ตรวจอย่างเดียว ไม่มี job deploy)"]
+  DEPLOY["push เข้า main: Vercel Git integration deploy (ไม่ทราบว่ารอ CI หรือไม่) [ต้องยืนยัน]"] --> V
 ```
 
 Sources: `app/page.tsx`, `lib/deals.ts`, `lib/use-stored-state.ts`, `lib/site.ts`, `app/robots.ts`, `app/sitemap.ts`, `lib/sentry.ts`, `instrumentation.ts`, `.github/workflows/ci.yml`, `PRODUCT.md`, `docs/UPGRADE-PLAN.md`
@@ -42,6 +42,8 @@ flowchart TD
   KEEP --> DESK["Deal Desk: มูลค่ารวมและจำนวนต่อ stage, กรองตาม stage"]
   DESK --> ADDEDIT["เพิ่ม/แก้ดีล: company, contact, value (P1)"]
   DESK --> SELECT["เลือกดีล: next action, blocker และ age จริง"]
+  SELECT --> NOTE["บันทึก next action หรือ blocker (คงจากพฤติกรรมเดิม)"]
+  NOTE --> PERSIST
   SELECT --> MOVE["เลื่อน stage ไปข้างหน้า/ถอยหลัง"]
   MOVE --> STAMP["บันทึกวันที่เข้า stage เพื่อคำนวณ age (P2)"]
   ADDEDIT --> PERSIST["เขียน localStorage"]
